@@ -1065,6 +1065,11 @@ def parsear_menu(texto):
         mn = _re.match(r"^\s*\d{1,2}[a-z]?\s+(\d{1,2}:\d{2}\s*\(\s*\d{1,2}:\d{2}\s*\))\s+(.+?)\s+(\d{1,2})\s+(.*#\s*\d+.*)$", cruda, _re.I)
         if mn:
             cruda = f"{mn.group(1)}\t{mn.group(2)}\tC{mn.group(3)}\t{mn.group(4)}"
+        else:
+            # "1  1:45 (2:45)  TAM C3  ✖ RATA DEL DÍA #5 Street Moment (3/1)": columna # delante de la hora
+            mn = _re.match(r"^\s*\d{1,2}[a-z]?\s+(\d{1,2}:\d{2}\s*\(\s*\d{1,2}:\d{2}\s*\))\s+(.+?\s+C\s*\d+\s+.*#\s*\d+.*)$", cruda, _re.I)
+            if mn:
+                cruda = f"{mn.group(1)}\t{mn.group(2)}"
         linea = _limpiar_linea(cruda)
         if not linea:
             continue
@@ -1075,14 +1080,21 @@ def parsear_menu(texto):
         # Debajo de una RATA: "JUGADA: DAR PAGO." es su jugada (y las lineas de detalle no son reseña)
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and "#" not in linea and _re.search(
                 r"·\s*C\s*" + ultimo["carrera"] + r"\s*·", plano) and _etiqueta_de(plano):
+            mfree = _re.search(r"parada\s*fre+e?\s*(\d*)", linea, _re.I)
+            if mfree and not ultimo.get("free"):
+                ultimo["free"] = mfree.group(1) or str(1 + sum(1 for hh in hipodromos for it in hh["items"] if it.get("free")))
             continue  # "✖ RATA FUERTE · BELMONT PARK · C7 · 2:38 ET": repite la fila
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and _re.match(r"^#\s*" + ultimo["numero"] + r"\b", linea):
             continue  # "#8 THREE THIRTEEN (ML 8/1) · FAVORITO"
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and "MISMA CARRERA" in plano:
             continue  # "EN LA MISMA CARRERA VA NUESTRO BEST BET #1 ...": comentario, no es otra parada
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and plano.startswith("JUGADA"):
-            if not ultimo["tipo"]:
-                ultimo["tipo"] = _re.sub(r"^\s*jugada\s*:?\s*", "", linea, flags=_re.I).strip(" .").lower()
+            if "PAGO" in plano:  # solo las ratas ("JUGADA: WIN" del video no se publica)
+                jug = _re.sub(r"^\s*jugada\s*:?\s*", "", linea, flags=_re.I).strip(" .").lower()
+                for it in actual["items"] if actual else [ultimo]:
+                    if (it is ultimo or (it["carrera"] == ultimo["carrera"] and it["hora"] == ultimo["hora"]
+                                         and "RATA" in _sin_acentos(it["etiqueta"]))) and not it["tipo"]:
+                        it["tipo"] = jug
             continue
         # Debajo de un VALOR: "💎 VALOR VIP marcamos 4puesto" o "#1 HERE COMES (ML 5/1) marcamos 4p": aporta la jugada
         if ultimo is not None and ultimo["etiqueta"] == "VALOR":
@@ -1143,7 +1155,13 @@ def parsear_menu(texto):
             hora = _hora_fila(hhmm, ampm)
             # "★ #8 Aperitif · ✖ RF #3 Sacred Goddess": dos paradas en la misma fila
             de_fila = []
-            for parada in _re.split(r"\s+·\s+(?=[✖💰★⭐🎥]|RF\b|rata\b)", parada_fila, flags=_re.I):
+            partes = []
+            for pz in _re.split(r"\s+·\s+(?=[✖💰★⭐🎥]|RF\b|rata\b)", parada_fila, flags=_re.I):
+                # "✖ RATAS #8 Freestate (8/5) y #5 Metaphor (8/1)": dos ratas con la misma etiqueta
+                sub = _re.split(r"\s+y\s+(?=#\s*\d)", pz)
+                partes.append(sub[0])
+                partes.extend(pz[:pz.find("#")] + x for x in sub[1:])
+            for parada in partes:
               etq = _etiqueta_de(_sin_acentos(parada))
               mp = _RE_PICK_FILA.search(parada) or _RE_PICK_SIN_ML.search(parada)
               if etq and mp:
