@@ -1086,6 +1086,16 @@ def parsear_menu(texto):
             continue  # "✖ RATA FUERTE · BELMONT PARK · C7 · 2:38 ET": repite la fila
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and _re.match(r"^#\s*" + ultimo["numero"] + r"\b", linea):
             continue  # "#8 THREE THIRTEEN (ML 8/1) · FAVORITO"
+        mt = _re.match(r"^\s*tambi[eé]n\s+rata\s*:?\s*#\s*(\d+)\s+(.+?)\s*\(\s*(?:ML\s*)?(\d+\s*[/-]\s*\d+)\s*\)", linea, _re.I)
+        if ultimo is not None and actual is not None and mt and "RATA" in _sin_acentos(ultimo["etiqueta"]):
+            # "TAMBIÉN RATA: #2 MAJORITY INTEREST (9/2)": otra rata en la misma carrera
+            if _re.match(r"^\+?\s*rata\s*#?\s*\d*$", ultimo["tipo"], _re.I):
+                ultimo["tipo"] = ""
+            otra = dict(ultimo, numero=mt.group(1), caballo=mt.group(2).strip().title(),
+                        ml=mt.group(3).replace(" ", ""), tipo="", resena="")
+            otra.pop("free", None)
+            actual["items"].append(otra)
+            continue
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and "MISMA CARRERA" in plano:
             continue  # "EN LA MISMA CARRERA VA NUESTRO BEST BET #1 ...": comentario, no es otra parada
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and plano.startswith("JUGADA"):
