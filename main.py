@@ -1085,6 +1085,11 @@ def parsear_menu(texto):
                 ultimo["free"] = mfree.group(1) or str(1 + sum(1 for hh in hipodromos for it in hh["items"] if it.get("free")))
             continue  # "✖ RATA FUERTE · BELMONT PARK · C7 · 2:38 ET": repite la fila
         if ultimo is not None and ultimo["etiqueta"] != "VALOR" and _re.match(r"^#\s*" + ultimo["numero"] + r"\b", linea):
+            mml = _re.search(r"\(\s*(?:ML\s*)?(\d+\s*[/-]\s*\d+)\s*\)", linea)
+            if mml and not ultimo["ml"]:
+                # "#5 Wosiemaks (3/1 parada free 3" en la fila (sin cerrar parentesis): el ML sale de la ficha
+                ultimo["ml"] = mml.group(1).replace(" ", "")
+                ultimo["caballo"] = _re.sub(r"\s*\(\s*\d+\s*[/-]?\s*\d*\s*$", "", ultimo["caballo"]).strip()
             continue  # "#8 THREE THIRTEEN (ML 8/1) · FAVORITO"
         mt = _re.match(r"^\s*tambi[eé]n\s+rata\s*:?\s*#\s*(\d+)\s+(.+?)\s*\(\s*(?:ML\s*)?(\d+\s*[/-]\s*\d+)\s*\)", linea, _re.I)
         if ultimo is not None and actual is not None and mt and "RATA" in _sin_acentos(ultimo["etiqueta"]):
